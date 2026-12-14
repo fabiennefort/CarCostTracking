@@ -1,7 +1,8 @@
 # Hält das kostenlose Supabase-Projekt wach (pausiert sonst nach 7 Tagen ohne Nutzung).
-# Läuft montags und donnerstags. Liest URL + Schlüssel direkt aus config.js.
-# Schreibt außerdem ein Datum in .keepalive, damit GitHub den Zeitplan nicht
-# nach 60 Tagen ohne Repo-Aktivität abschaltet.
+# Läuft montags und donnerstags und lässt sich unter "Actions" auch von Hand starten.
+# Liest Project URL und Publishable key aus config.js und ruft die Funktion
+# keepalive() aus schema.sql auf. Schreibt außerdem ein Datum in .keepalive,
+# damit GitHub den Zeitplan nicht nach 60 Tagen ohne Aktivität abschaltet.
 name: Supabase wach halten
 
 on:
@@ -28,13 +29,14 @@ jobs:
           fi
           echo "URL: $URL"
           echo "Schlüssel beginnt mit: ${KEY:0:15}…"
-          code=$(curl -s -o body.txt -w '%{http_code}' "$URL/rest/v1/categories?select=id&limit=1" -H "apikey: $KEY" || true)
+          code=$(curl -s -o body.txt -w '%{http_code}' -X POST "$URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}' || true)
           echo "Antwort: $code"; head -c 300 body.txt 2>/dev/null || true; echo
           case "$code" in
             200) echo "Alles gut – Supabase ist wach." ;;
-            000) echo "::error::Keine Verbindung. Ist die URL in config.js richtig (https://xxxx.supabase.co)?"; exit 1 ;;
-            401|403) echo "::error::Schlüssel abgelehnt. In config.js den Publishable key (sb_publishable_…) eintragen."; exit 1 ;;
-            404) echo "::error::Tabelle nicht gefunden. Wurde schema.sql im SQL-Editor ausgeführt?"; exit 1 ;;
+            000) echo "::error::Keine Verbindung. Stimmt die URL in config.js (https://xxxx.supabase.co)?"; exit 1 ;;
+            401|403) echo "::error::Zugriff abgelehnt. Entweder ist der Schlüssel falsch (in config.js den Publishable key sb_publishable_… eintragen) oder die Funktion keepalive fehlt noch: den SQL-Schnipsel aus der Anleitung im SQL-Editor ausführen."; exit 1 ;;
+            404) echo "::error::Funktion keepalive nicht gefunden. Den SQL-Schnipsel aus der Anleitung im SQL-Editor von Supabase ausführen."; exit 1 ;;
             5*) echo "::error::Supabase antwortet nicht (Projekt evtl. pausiert). Im Dashboard 'Restore project' klicken."; exit 1 ;;
             *) echo "::error::Unerwartete Antwort $code"; exit 1 ;;
           esac
